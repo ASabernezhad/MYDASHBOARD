@@ -24,6 +24,7 @@
   let currentCalJM = 1;
   let selectedDate = '';
   let newProjectLessons = [];
+  let editingProjectId = null;
 
   // ═══════════════════════════════════════════
   // توابع تاریخ شمسی
@@ -627,7 +628,70 @@ function renderCountdown() {
     t.classList.add('show');
     setTimeout(function() { t.classList.remove('show'); }, 1800);
   }
+  // ═══════════════════════════════════════════
+  // افکت جشن (کانفتی + پیام) 🎉
+  // ═══════════════════════════════════════════
 
+  const CELEBRATION_MESSAGES = [
+    '🎉 آفرین!',
+    '🔥ترکوندی شیر!',
+    '⭐️ عالی بود!',
+    '💪 ادامه بده!',
+      '💎 فوق‌العاده!',
+    '🌟 داری می‌درخشی!',
+    '🎯 دقیق زدی!',
+    '⚡️ ادامه بده سلطان!',
+    '🏆 قوی!',
+  ];
+
+  // ═══════════════════════════════════════════
+  // افکت جشن (فقط وقتی هدف پر شد) 🎉
+  // ═══════════════════════════════════════════
+
+  function celebrate() {
+    // ۱. کانفتی
+    if (typeof confetti !== 'undefined') {
+      confetti({
+        particleCount: 80,
+        spread: 70,
+        origin: { y: 0.7 },
+        colors: ['#8b5cf6', '#6366f1', '#22d3ee', '#22c55e', '#eab308', '#ef4444', '#f472b6']
+      });
+      
+      setTimeout(function() {
+        confetti({
+          particleCount: 50,
+          angle: 60,
+          spread: 55,
+          origin: { x: 0, y: 0.7 },
+          colors: ['#8b5cf6', '#22d3ee', '#eab308']
+        });
+        confetti({
+          particleCount: 50,
+          angle: 120,
+          spread: 55,
+          origin: { x: 1, y: 0.7 },
+          colors: ['#22c55e', '#ef4444', '#f472b6']
+        });
+      }, 200);
+    }
+    
+    // ۲. پیام تشویقی
+    const msg = '🎯 آفرین! هدف امروز رو زدی!';
+    const popup = document.createElement('div');
+    popup.className = 'celebration-popup';
+    popup.textContent = msg;
+    document.body.appendChild(popup);
+    
+    setTimeout(function() { popup.classList.add('show'); }, 50);
+    
+    setTimeout(function() {
+      popup.classList.remove('show');
+      popup.classList.add('hide');
+      setTimeout(function() { popup.remove(); }, 400);
+    }, 2000);
+  }
+    
   // ═══════════════════════════════════════════
   // اکشن‌ها — تست
   // ═══════════════════════════════════════════
@@ -654,6 +718,15 @@ function renderCountdown() {
     inp.value = '';
     renderAll();
     toast('✅ ثبت شد');
+
+    const todayDone = todayDoneByLesson();
+    const targets = perLessonDailyTarget();
+    const doneToday = todayDone[lessonId] || 0;
+    const target = targets[lessonId] || 0;
+
+    if (target > 0 && doneToday >= target) {
+      celebrate();
+    }
   }
 
   function deleteLog(id) {
@@ -739,7 +812,10 @@ function renderCountdown() {
           '<div class="project-item-meta">📅 تا ' + fmtFa(p.jd) + ' ' + MONTH_NAMES[p.jm - 1] + ' ' + faDigits(p.jy) + '</div>' +
           '<div class="project-item-stats">📊 ' + fmtFa(totalDone) + ' تست</div>' +
         '</div>' +
-        '<button class="project-item-delete" data-del="' + p.id + '">🗑️</button>' +
+        '<div class="project-item-actions">' +
+          '<button class="project-item-edit" data-edit="' + p.id + '">✏️</button>' +
+          '<button class="project-item-delete" data-del="' + p.id + '">🗑️</button>' +
+        '</div>' +
       '</div>';
     }).join('');
 
@@ -754,6 +830,14 @@ function renderCountdown() {
       btn.addEventListener('click', function(e) {
         e.stopPropagation();
         deleteProject(btn.getAttribute('data-del'));
+      });
+    });
+        listEl.querySelectorAll('.project-item-edit').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-edit');
+        closeProjectsModal();
+        openNewProjectModal(id);
       });
     });
 
@@ -853,19 +937,47 @@ function renderCountdown() {
     renderNewProjectLessons();
   }
 
-  function openNewProjectModal() {
-    document.getElementById('newProjectName').value = '';
-    document.getElementById('newProjectDay').value = '۲۹';
-    document.getElementById('newProjectMonth').value = '12';
-    document.getElementById('newProjectYear').value = '۱۴۰۵';
-
-    newProjectLessons = [
-      { id: 'l' + Date.now() + '1', name: 'ریاضی', total: 1000 },
-      { id: 'l' + Date.now() + '2', name: 'فیزیک', total: 1000 },
-      { id: 'l' + Date.now() + '3', name: 'شیمی', total: 1000 }
-    ];
+  function openNewProjectModal(projectId) {
+    // اگه projectId داره، حالت ویرایشه
+    editingProjectId = projectId || null;
+    
+    const titleEl = document.getElementById('newProjectTitle');
+    const btnEl = document.getElementById('newProjectCreateBtn');
+    
+    if (editingProjectId) {
+      // حالت ویرایش
+      const project = getProjects().find(function(p) { return p.id === editingProjectId; });
+      if (!project) return;
+      
+      titleEl.textContent = '✏️ ویرایش پروژه';
+      btnEl.textContent = '💾 ذخیره تغییرات';
+      
+      document.getElementById('newProjectName').value = project.name;
+      document.getElementById('newProjectDay').value = faDigits(project.jd);
+      document.getElementById('newProjectMonth').value = project.jm;
+      document.getElementById('newProjectYear').value = faDigits(project.jy);
+      
+      newProjectLessons = project.lessons.map(function(l) {
+        return { id: l.id, name: l.name, total: l.total };
+      });
+    } else {
+      // حالت پروژه جدید
+      titleEl.textContent = '➕ پروژه جدید';
+      btnEl.textContent = '🚀 ساخت پروژه';
+      
+      document.getElementById('newProjectName').value = '';
+      document.getElementById('newProjectDay').value = '۲۹';
+      document.getElementById('newProjectMonth').value = '12';
+      document.getElementById('newProjectYear').value = '۱۴۰۵';
+      
+      newProjectLessons = [
+        { id: 'l' + Date.now() + '1', name: 'ریاضی', total: 1000 },
+        { id: 'l' + Date.now() + '2', name: 'فیزیک', total: 1000 },
+        { id: 'l' + Date.now() + '3', name: 'شیمی', total: 1000 }
+      ];
+    }
+    
     renderNewProjectLessons();
-
     document.getElementById('newProjectModal').style.display = 'flex';
   }
 
@@ -901,28 +1013,52 @@ function renderCountdown() {
       return;
     }
 
-    const newProject = {
-      id: 'p' + Date.now(),
-      name: name,
-      jy: year,
-      jm: month,
-      jd: day,
-      createdAt: Date.now(),
-      lessons: validLessons.map(function(l) {
+    if (editingProjectId) {
+      // حالت ویرایش
+      const projects = getProjects();
+      const idx = projects.findIndex(function(p) { return p.id === editingProjectId; });
+      if (idx === -1) return;
+
+      projects[idx].name = name;
+      projects[idx].jy = year;
+      projects[idx].jm = month;
+      projects[idx].jd = day;
+      projects[idx].lessons = validLessons.map(function(l) {
         return { id: l.id, name: l.name.trim(), total: l.total };
-      })
-    };
+      });
 
-    const projects = getProjects();
-    projects.push(newProject);
-    saveProjects(projects);
-    setActiveProjectId(newProject.id);
-    loadStateForActiveProject();
+      saveProjects(projects);
+      editingProjectId = null;
 
-    closeNewProjectModal();
-    closeProjectsModal();
-    renderAll();
-    toast('🚀 پروژه «' + name + '» ساخته شد');
+      closeNewProjectModal();
+      closeProjectsModal();
+      renderAll();
+      toast('✅ پروژه ویرایش شد');
+    } else {
+      // حالت پروژه جدید
+      const newProject = {
+        id: 'p' + Date.now(),
+        name: name,
+        jy: year,
+        jm: month,
+        jd: day,
+        createdAt: Date.now(),
+        lessons: validLessons.map(function(l) {
+          return { id: l.id, name: l.name.trim(), total: l.total };
+        })
+      };
+
+      const projects = getProjects();
+      projects.push(newProject);
+      saveProjects(projects);
+      setActiveProjectId(newProject.id);
+      loadStateForActiveProject();
+
+      closeNewProjectModal();
+      closeProjectsModal();
+      renderAll();
+      toast('🚀 پروژه «' + name + '» ساخته شد');
+    }
   }
 
   // ═══════════════════════════════════════════
